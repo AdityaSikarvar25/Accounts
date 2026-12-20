@@ -139,6 +139,51 @@ Visit `http://localhost:5000` — you'll be redirected to the login page.
 - Make sure `SECRET_KEY` is set and consistent between restarts.
 - On Render, ensure `FLASK_ENV=production` is set.
 
+---
+
+## Automatic Supabase keepalive
+
+The repository includes a GitHub Actions workflow that uses the Supabase Data API to perform a read-only query against the existing `accounts` table. The workflow runs three times per day and requests only the `id` column with `limit=1`. It does not insert, update, or delete application data.
+
+Supabase documents that Free Plan projects are considered inactive if they receive too few user database queries over a 7-day period and says that typically a few user requests to the database each day are enough. A Data API `GET` to `accounts` is a legitimate database query and is more appropriate than a direct `SELECT 1` check for this policy. The exact internal inactivity algorithm is not public, and Supabase may change it. A paid plan is the only explicit guarantee against inactivity pausing.
+
+### Configure GitHub Actions
+
+1. Confirm the project is hosted in a GitHub repository. If it is not, create a private repository on GitHub and push this project. Do not commit `.env` or credentials.
+2. Open the GitHub repository.
+3. Select **Settings**.
+4. Under **Security**, expand **Secrets and variables**, then select **Actions**.
+5. Select **New repository secret**.
+6. Name the first secret `SUPABASE_URL`.
+7. In Supabase, open **Project Settings → Data API** and copy the project API URL.
+8. Paste `https://YOUR_PROJECT_REF.supabase.co` as the secret value.
+9. Add a second secret named `SUPABASE_PUBLISHABLE_KEY`.
+10. In Supabase, open **Project Settings → API Keys** and copy the publishable key. Do not use the legacy secret/service-role key unless this read-only setup explicitly requires it.
+11. For the publishable-key request to succeed, the `accounts` table must allow Data API `SELECT` access for the `anon` role. If RLS is enabled, it must also have an appropriate read policy.
+12. Do not add an RLS policy or broad anon grant merely to make the job run. If the table is private, leave the workflow failing and use the Supabase paid plan or a separately secured read-only role/view.
+13. Open **Actions** in the GitHub repository. If GitHub asks you to enable workflows for a fork or new repository, enable workflows.
+14. Select **Supabase database keepalive** in the workflow list.
+15. Select **Run workflow**, confirm the default branch, and select **Run workflow** again.
+
+The workflow must complete in the GitHub Actions run log with `Database keepalive succeeded.` It never prints the project URL or API key. The request is HTTP `GET` only and returns at most one account ID.
+
+### Verify automatic operation
+
+- Scheduled runs appear under **Actions → Supabase database keepalive**.
+- The workflow is scheduled for `00:00`, `08:00`, and `16:00` UTC each day.
+- GitHub can delay scheduled workflows during periods of heavy load. Three runs per day and a 7-day pause window provide a useful margin, but the exact execution pattern is not guaranteed.
+- GitHub Actions scheduled workflows do not run reliably if the repository has been disabled or archived, and public GitHub Actions availability may differ from private-repository usage limits. Keep the repository active.
+
+### Troubleshooting
+
+- `SUPABASE_URL is not configured` or `SUPABASE_PUBLISHABLE_KEY is not configured`: the corresponding repository secret is missing or has a different name.
+- HTTP `401` or `403`: confirm the key is the project publishable key and that the `accounts` table grants `SELECT` to `anon`; if RLS is enabled, confirm a read policy permits the request.
+- HTTP `404`: confirm the table name is `accounts` and the Supabase project URL is correct.
+- HTTP `429`, `408`, or `5xx`: the workflow retries twice with short exponential backoff.
+- Connection or timeout failure: confirm network/DNS connectivity and that the project is active. The request has a 20-second timeout and three attempts.
+- If the project is paused, restore it from the Supabase dashboard, wait until it is active, rerun the workflow manually, and confirm a successful result.
+- Open **Actions**, select the failed run, and inspect the **Query the Supabase database** step. The workflow hides the URL and key and prints only the HTTP or network failure category.
+
 **Changes not showing after add/delete:**
 - The page updates automatically without refresh. If it doesn't, check the browser console for JavaScript errors.
 
