@@ -143,7 +143,7 @@ Visit `http://localhost:5000` — you'll be redirected to the login page.
 
 ## Automatic Supabase keepalive
 
-The repository includes a GitHub Actions workflow that uses the Supabase Data API to perform a read-only query against the existing `accounts` table. The workflow runs three times per day and requests only the `id` column with `limit=1`. It does not insert, update, or delete application data.
+The repository includes a GitHub Actions workflow that uses the Supabase Data API to perform a read-only query against the existing `accounts` table. The workflow runs once per day and requests only the `id` column with `limit=1`. It does not insert, update, or delete application data.
 
 Supabase documents that Free Plan projects are considered inactive if they receive too few user database queries over a 7-day period and says that typically a few user requests to the database each day are enough. A Data API `GET` to `accounts` is a legitimate database query and is more appropriate than a direct `SELECT 1` check for this policy. The exact internal inactivity algorithm is not public, and Supabase may change it. A paid plan is the only explicit guarantee against inactivity pausing.
 
@@ -170,8 +170,8 @@ The workflow must complete in the GitHub Actions run log with `Database keepaliv
 ### Verify automatic operation
 
 - Scheduled runs appear under **Actions → Supabase database keepalive**.
-- The workflow is scheduled for `00:00`, `08:00`, and `16:00` UTC each day.
-- GitHub can delay scheduled workflows during periods of heavy load. Three runs per day and a 7-day pause window provide a useful margin, but the exact execution pattern is not guaranteed.
+- The workflow is scheduled for `00:00` UTC each day.
+- GitHub can delay scheduled workflows during periods of heavy load. The scheduled run plus the 7-day pause window provide a useful margin, but the exact execution pattern is not guaranteed.
 - GitHub Actions scheduled workflows do not run reliably if the repository has been disabled or archived, and public GitHub Actions availability may differ from private-repository usage limits. Keep the repository active.
 
 ### Troubleshooting

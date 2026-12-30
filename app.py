@@ -1,4 +1,5 @@
 import os
+import re
 from uuid import uuid4, UUID
 from datetime import datetime, date
 from decimal import Decimal
@@ -545,16 +546,29 @@ def api_account_statement(account_id):
 
 # ── Error handlers ────────────────────────────────────────────────────────────
 
+def _redact_error_message(message):
+    text = str(message)
+    text = re.sub(
+        r'(?i)(postgres(?:ql)?://[^:\s/@]+:)[^@\s]+(@)',
+        r'\1[REDACTED]\2',
+        text,
+    )
+    text = re.sub(r'\bsb_(?:publishable|secret)_[A-Za-z0-9_-]+', '[REDACTED]', text)
+    return text
+
+
 @app.errorhandler(Exception)
 def handle_error(e):
-    import traceback
     from werkzeug.exceptions import HTTPException
     if isinstance(e, HTTPException):
         return jsonify({'error': e.description}), e.code
-    # Print full traceback to stdout so it appears in Flask terminal/logs
-    print('\n=== UNHANDLED EXCEPTION ===')
-    traceback.print_exc()
-    print('===========================\n', flush=True)
+
+    app.logger.error(
+        'request_failed status=500 code=%s message=%s path=%s',
+        type(e).__name__,
+        _redact_error_message(e),
+        request.path,
+    )
     return jsonify({'error': 'An unexpected error occurred'}), 500
 
 
